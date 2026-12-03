@@ -7,8 +7,8 @@ Every flag, explanation and decision goes into a hash-chained audit log.
 
 The only network calls the app makes go to a local Ollama server.
 
-> **Status: 3 of 8 milestones done** (M0 scaffold, M1 data, M2 rule engine). The API
-> and audit log come next. For the problem, the architecture and the roadmap, read
+> **Status: 4 of 8 milestones done** (M0 scaffold, M1 data, M2 rule engine, M3 API and
+> audit log). The local language model layer comes next. For the problem, the architecture and the roadmap, read
 > [docs/overview.md](docs/overview.md). The full build plan is in
 > [docs/spec.md](docs/spec.md).
 
@@ -23,6 +23,7 @@ make seed       # generate the seeded shift
 make evaluate   # replay it through the rules: precision, recall, confusion matrices
 make test
 make dev        # API on http://127.0.0.1:8000
+make verify-audit   # recompute the audit log's hash chain
 ```
 
 Run `make help` to list all targets. Design choices are in [DECISIONS.md](DECISIONS.md).

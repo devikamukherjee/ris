@@ -2,9 +2,10 @@
 
     python -m app.sim.seed --seed 42 [--db PATH] [--fixtures DIR] [--force]
 
-Reseeding replaces all site data. It refuses to run if the database already holds flags,
-decisions or audit records, unless ``--force`` is given, so it can't silently wipe a
-session's record.
+Reseeding replaces all site data, ground truth and simulation state. It refuses to run
+if the database holds flags or decisions, unless ``--force`` is given, so it can't
+silently wipe a session's work. The audit log is never dropped: reseeding appends a
+``data_seeded`` record to it instead.
 """
 
 from __future__ import annotations
@@ -21,11 +22,14 @@ from sqlmodel import Session, SQLModel, select
 from app.config import get_settings
 from app.db import init_db, make_engine
 from app.fixtures import FIXTURE_DIR, Dataset, SiteData, export_fixtures
-from app.models import AuditRecord, Decision, Flag
+from app.audit import commit_with_audit
+from app.models import AuditRecord, AuditRecordType, Decision, Flag
 from app.procedure import sync_clauses
 from app.sim.generator import generate
 
-PROTECTED_TABLES = (Flag, Decision, AuditRecord)
+PROTECTED_TABLES = (Flag, Decision)
+# Everything except the audit log is replaced on reseed.
+REPLACED_TABLES = [t for t in SQLModel.metadata.sorted_tables if t.name != AuditRecord.__tablename__]
 
 
 class SeedRefused(RuntimeError):
@@ -42,7 +46,7 @@ def write_db(dataset: Dataset, engine: Engine, force: bool = False) -> None:
     counts = protected_row_counts(engine)
     if any(counts.values()) and not force:
         raise SeedRefused(f"database already holds {counts}; rerun with --force to replace it")
-    SQLModel.metadata.drop_all(engine)
+    SQLModel.metadata.drop_all(engine, tables=REPLACED_TABLES)
     init_db(engine)
     rows = [r for f in fields(SiteData) for r in getattr(dataset.site, f.name)] + dataset.ground_truth
     with Session(engine) as s:
@@ -50,6 +54,10 @@ def write_db(dataset: Dataset, engine: Engine, force: bool = False) -> None:
         s.add_all(type(r).model_validate(r.model_dump()) for r in rows)
         s.commit()
         sync_clauses(s)
+        commit_with_audit(s, AuditRecordType.data_seeded, {
+            "seed": dataset.manifest["seed"], "generator_version": dataset.manifest["generator_version"],
+            "counts": dataset.manifest["counts"], "replaced_flags_and_decisions": force and any(counts.values()),
+        })
 
 
 def summary(dataset: Dataset) -> str:

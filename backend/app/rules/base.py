@@ -27,6 +27,29 @@ TASK_ACTIVITIES = frozenset({
 MAX_EVIDENCE_DETECTIONS = 6
 
 
+@dataclass(frozen=True, slots=True)
+class Detection:
+    """An immutable copy of a ``DetectionEvent`` for the evaluation loop (plain attribute
+    reads, no ORM instrumentation). Same fields and units."""
+
+    id: int
+    time: datetime
+    camera_id: str
+    area_id: str
+    worker_id: str | None
+    vehicle_id: str | None
+    x: float
+    y: float
+    activity: Activity
+    ppe: dict[str, bool] | None
+    confidence: float
+
+    @classmethod
+    def of(cls, e: DetectionEvent) -> "Detection":
+        return cls(e.id, e.time, e.camera_id, e.area_id, e.worker_id, e.vehicle_id, e.x, e.y, e.activity,
+                   e.ppe, e.confidence)
+
+
 @dataclass(frozen=True)
 class RuleSettings:
     """A rule's severity and thresholds, from ``config/rules.yaml``."""
@@ -103,7 +126,7 @@ def iso(t: datetime) -> str:
     return t.isoformat(timespec="seconds")
 
 
-def detection(e: DetectionEvent) -> dict[str, Any]:
+def detection(e: Detection) -> dict[str, Any]:
     return {
         "kind": "detection", "event_id": e.id, "time": iso(e.time), "camera_id": e.camera_id,
         "subject_id": e.worker_id or e.vehicle_id, "activity": e.activity.value,
@@ -111,7 +134,7 @@ def detection(e: DetectionEvent) -> dict[str, Any]:
     }
 
 
-def detections(events: Sequence[DetectionEvent], limit: int = MAX_EVIDENCE_DETECTIONS) -> list[dict[str, Any]]:
+def detections(events: Sequence[Detection], limit: int = MAX_EVIDENCE_DETECTIONS) -> list[dict[str, Any]]:
     """The first ``limit - 1`` events and the last one, so long streaks stay readable."""
     picked = list(events) if len(events) <= limit else [*events[: limit - 1], events[-1]]
     return [detection(e) for e in picked]
@@ -146,10 +169,10 @@ def minutes(delta) -> int:
     return int(delta.total_seconds() // 60)
 
 
-def span_s(events: Sequence[DetectionEvent]) -> float:
+def span_s(events: Sequence[Detection]) -> float:
     """Seconds from the first to the last of ``events`` (0 for one event)."""
     return (events[-1].time - events[0].time).total_seconds() if events else 0.0
 
 
-def mean_confidence(events: Sequence[DetectionEvent]) -> float | None:
+def mean_confidence(events: Sequence[Detection]) -> float | None:
     return round(sum(e.confidence for e in events) / len(events), 2) if events else None

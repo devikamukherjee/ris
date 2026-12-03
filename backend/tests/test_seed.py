@@ -59,3 +59,17 @@ def test_reseed_refuses_to_wipe_flags_unless_forced(ds, tmp_path):
     write_db(ds, engine, force=True)
     with Session(engine) as s:
         assert count(s, Flag) == 0
+
+
+def test_reseed_keeps_the_audit_log_and_records_itself(ds, tmp_path):
+    from app.audit import verify
+    from app.models import AuditRecord
+
+    engine = make_engine(tmp_path / "pg.db")
+    write_db(ds, engine)
+    write_db(ds, engine)
+    with Session(engine) as s:
+        records = s.exec(select(AuditRecord).order_by(AuditRecord.seq)).all()
+        assert [r.record_type.value for r in records] == ["data_seeded", "data_seeded"]
+        assert records[0].payload["seed"] == 42 and records[0].payload["counts"]["events"] == len(ds.site.events)
+        assert verify(s).ok

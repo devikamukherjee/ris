@@ -36,17 +36,18 @@ def check(view: SiteView, s: RuleSettings) -> list[Finding]:
     for permit in view.active_permits(PermitType.hot_work):
         if not permit.fire_watch_required:
             continue
+        post_work = timedelta(minutes=permit.fire_watch_post_work_min or 0)
+        # Only hot work within the post-work period can still require a fire watch.
+        since = max(permit.valid_from, view.t - post_work)
+        watchers = view.crew_with_role(permit, Role.fire_watch)
         last_hot = max(
-            (e for w in permit.crew
-             if (e := view.last_matching(w, lambda e: e.activity in HOT_ACTIVITIES, since=permit.valid_from))),
+            (e for w in permit.crew if w not in watchers
+             and (e := view.last_matching(w, lambda e: e.activity in HOT_ACTIVITIES, since=since))),
             key=lambda e: e.time, default=None,
         )
         if last_hot is None:
             continue
         since_hot = view.t - last_hot.time
-        if since_hot > timedelta(minutes=permit.fire_watch_post_work_min or 0):
-            continue
-        watchers = view.crew_with_role(permit, Role.fire_watch)
         runs = [view.streak(fw, lambda e: e.activity == Activity.absent and e.confidence >= s["min_confidence"],
                             since=permit.valid_from) for fw in watchers]
         if not watchers or not all(run and span_s(run) >= s["persistence_s"] for run in runs):

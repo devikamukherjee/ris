@@ -95,6 +95,8 @@ class AuditRecordType(str, Enum):
     decision_made = "decision_made"
     handover_generated = "handover_generated"
     config_changed = "config_changed"
+    sim_control = "sim_control"  # simulation started, paused, advanced or reset
+    data_seeded = "data_seeded"  # site data replaced by make seed
 
 
 class GroundTruthLabelValue(str, Enum):
@@ -217,7 +219,9 @@ class Decision(SQLModel, table=True):
 
 
 class AuditRecord(SQLModel, table=True):
-    """Append-only, hash-chained log entry: ``hash = sha256(prev_hash + payload)``."""
+    """Append-only, hash-chained log entry (``app.audit.log``). ``hash`` covers
+    ``prev_hash``, ``seq``, ``record_type``, ``created_at`` and ``payload``.
+    ``created_at`` is the wall clock in UTC; simulated times are inside the payload."""
 
     seq: Optional[int] = Field(default=None, primary_key=True)
     record_type: AuditRecordType
@@ -225,6 +229,18 @@ class AuditRecord(SQLModel, table=True):
     prev_hash: str
     hash: str
     created_at: NaiveDatetime
+
+
+class SimRun(SQLModel, table=True):
+    """One replay of the shift. The latest row says where the replay had got to, so a
+    restarted server can resume: the engine is deterministic, so replaying to
+    ``sim_time`` rebuilds exactly the flags already stored."""
+
+    run_id: str = Field(primary_key=True)
+    started_at: NaiveDatetime  # wall clock, UTC
+    sim_time: NaiveDatetime  # simulated time reached
+    speed: float  # simulated seconds per real second
+    config_hash: str  # rules config the run used
 
 
 # --- Ground truth (never read by the rule engine) ----------------------------

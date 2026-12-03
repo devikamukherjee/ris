@@ -52,8 +52,8 @@ evaluate: ## Replay the seeded shift through the rules and print precision, reca
 
 # Targets below are filled in by later milestones; until then they fail loudly.
 
-verify-audit: ## Verify the audit hash chain (M3)
-	@echo "make verify-audit is not implemented yet (milestone M3)" >&2; exit 1
+verify-audit: ## Recompute the audit log's hash chain and report any tampering
+	@cd backend && $(PY) -m app.audit
 
 precompute: ## Generate and cache all LLM explanations (M4)
 	@echo "make precompute is not implemented yet (milestone M4)" >&2; exit 1

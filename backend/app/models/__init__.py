@@ -19,6 +19,7 @@ from app.models.entities import (
     PermitType,
     Role,
     Severity,
+    SimRun,
     Worker,
 )
 
@@ -43,5 +44,6 @@ __all__ = [
     "PermitType",
     "Role",
     "Severity",
+    "SimRun",
     "Worker",
 ]

@@ -192,3 +192,93 @@ ends.
 **Replay speed** is `PG_SIM_SPEED` (simulated seconds per real second, default 60). At
 60× the 12-hour shift plays in about 12 minutes. `Replay.run` waits in simulated time
 and can be paused, resumed and reset. M3 wires it to `/sim/*`.
+
+## M3 — API and audit
+
+**The hash covers more than the payload.** Each record's hash is
+`sha256(prev_hash + canonical JSON of {seq, record_type, created_at, payload})`, so
+changing a record's type, time or position is caught as well. The canonical JSON has
+sorted keys and no spaces. The payload is stored exactly as it was hashed.
+
+**Two layers protect the log.**
+1. SQLite triggers refuse UPDATE and DELETE on the audit table, so the app can't change
+   history.
+2. The hash chain catches anyone who drops the triggers and edits the file. The tests
+   tamper with content, type, time, hash and order, delete a record, and forge a record
+   with a recomputed hash. `verify` catches every case.
+
+The one thing a chain can't show is that the newest records were cut off. `verify`
+prints the head hash so it can be noted somewhere else.
+
+**A change and its audit record commit together.** `commit_with_audit` appends the
+record and commits it in the same transaction as the change it describes, such as a
+decision and the flag's new status. A process lock keeps sequence numbers unique between
+the replay task and request threads. This assumes one server process, which is how the
+app runs.
+
+**Audit `created_at` is the wall clock in UTC.** Simulated times go in the payload. The
+log records when the system did something, and the shift clock is part of what it did.
+
+**Two record types beyond the spec:**
+- `sim_control`: start, pause, advance, finish, and a new run.
+- `data_seeded`: written by `make seed`.
+
+Each is something that changes what the system shows, so it belongs in the record.
+
+**Reseeding no longer wipes the audit log.** M1's `make seed` dropped every table. It
+now replaces everything except the audit log and appends a `data_seeded` record. It
+still refuses to run over flags or decisions without `FORCE=1`.
+
+**The rules config is logged.** At startup, if `config/rules.yaml` differs from the
+last logged version, a `config_changed` record stores the whole config and its hash.
+
+**Status transitions.**
+- An open flag can be confirmed, dismissed or escalated.
+- An escalated flag can still be confirmed or dismissed.
+- A re-test request leaves the status unchanged.
+- A confirmed or dismissed flag is closed, and further decisions get 409.
+- A dismissal with a missing or blank reason gets 422, citing PTW-9.3.
+
+No endpoint can create, edit or delete a flag or an audit record. A test reads the
+OpenAPI schema and fails if any write route appears beyond the decision endpoint and
+`/sim/*`.
+
+**Decisions are stamped with simulated time** (`decided_at`), matching how flags are
+stamped. The wall-clock time is on the decision's audit record.
+
+**Resetting a run clears its flags and decisions.** Flag IDs restart at F-0001 in each
+run. The audit log keeps everything, and every payload carries the `run_id`.
+
+**Restarts resume.** `SimRun` stores the simulated time each run reached. On startup the
+engine replays silently to that time. The engine is deterministic, so this rebuilds
+exactly the stored flags, and `make dev --reload` doesn't lose a session.
+
+If the rules config has changed, or the replayed flags don't match the stored ones, the
+server starts a new run and logs the reason.
+
+**Simulated-time honesty in the API.**
+- `/permits/{id}` only lists gas tests whose record has arrived.
+- A flag's site-plan context shows detections 60 s either side of the flag, but never
+  past the current simulated time.
+
+**Extra endpoints:**
+- `GET /sim` (status)
+- `POST /sim/advance?minutes=` (jump ahead while paused, for demos and tests)
+- `GET /areas` (polygons for the site plan)
+
+**`GET /handover` returns structured facts for now.** These are open risks, continuing
+and ended permits, and decisions, with escalations and dismissals first. M4 adds the
+AI-written brief on top and uses these facts to validate it.
+
+**The live stream** (`GET /stream`) sends `sim`, `flag` and `decision` events, with a
+keepalive every 15 s. A client that stops reading misses events instead of stalling the
+replay.
+
+**The audit CLI is `python -m app.audit`** (`make verify-audit`). It exits 0 if the
+chain is intact and 1 if not. A module named `app.audit.verify` would have shadowed the
+`verify` function.
+
+**Engine speed.** Replaying the full day takes about 2 s.
+- Detections are copied into plain frozen dataclasses (`Detection`), because reading
+  ORM attributes dominated the profile.
+- The fire-watch rule only searches the post-work window for hot work.

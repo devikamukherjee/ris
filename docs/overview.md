@@ -67,9 +67,9 @@ recorded.
 
 | Principle | How the code enforces it | Status |
 |---|---|---|
-| **Agents flag; people decide** | Only the deterministic rule engine can create a flag, and even the rules can't set or change a flag's status. The language model only receives a copy of the flag and returns text; it has no way to write to flags. Only a human decision can change a flag's status, and a dismissal must have a reason. | Rules done (M2); decisions in M3 |
+| **Agents flag; people decide** | Only the deterministic rule engine can create a flag, and even the rules can't set or change a flag's status. The language model only receives a copy of the flag and returns text; it has no way to write to flags. The API's only route that changes a flag is a human decision, a dismissal must have a reason, and a test fails if any other write route appears. | Done (M2, M3) |
 | **Sovereign by architecture** | The only network calls go to a local model server (Ollama) on `localhost`. There are no cloud APIs and no telemetry. Frontend fonts and scripts are bundled, never loaded from a CDN, and the API's built-in documentation pages are switched off because they use one. The server listens only on the local machine. A final test makes the app fail if anything contacts another host. | Done in M0; final test in M7 |
-| **Every action carries its record** | The audit log is append-only. Each record stores a hash of the record before it, so any edit breaks the chain, and `make verify-audit` checks it. Every model call logs the model name and version, the full prompt, the response, the latency and whether the output passed validation. | M3 and M4 |
+| **Every action carries its record** | The audit log is append-only: the database itself refuses edits and deletions. Each record stores a hash of the record before it, so any edit made by going around the app breaks the chain, and `make verify-audit` finds it. Each change and its record are saved together or not at all. Every model call will log the model name and version, the full prompt, the response, the latency and whether the output passed validation. | Log done (M3); model calls in M4 |
 
 Two further rules shape the design:
 
@@ -145,8 +145,8 @@ The language model's output is validated before anyone sees it:
 | Procedure | Original mock permit-to-work procedure, parsed into a clause table at startup | Markdown parser | **Built** |
 | Health check | `make doctor` checks Python, Node, the local model server and the model | Python standard library | **Built** |
 | Rule engine | 8 rules, debounce windows in `config/rules.yaml`, replay at configurable speed, scored against ground truth | Python, pure functions | **Built** |
-| API and audit log | REST endpoints, live flag stream, hash-chained log, `make verify-audit` | FastAPI, SQLite | Next (M3) |
-| Explainer | Flag explanations and shift handover brief, validated, cached, logged | Ollama, structured output | M4 |
+| API and audit log | REST endpoints, live flag stream, hash-chained log, `make verify-audit` | FastAPI, SQLite | **Built** |
+| Explainer | Flag explanations and shift handover brief, validated, cached, logged | Ollama, structured output | Next (M4) |
 | Issuer UI | Flag queue, schematic site plan with timeline, clause and AI panels, keyboard actions | React, TypeScript, Tailwind | M5 |
 | Study mode | Two conditions, questionnaires, per-trial logging, CSV export, analysis notebook | React, pandas, statsmodels | M6 |
 
@@ -180,7 +180,7 @@ and when an explanation helps.
 
 ## What is built today
 
-Three of eight milestones are done, with 127 automated tests passing:
+Four of eight milestones are done, with 157 automated tests passing:
 
 - **One reproducible shift.**
   - 8 areas, 28 permits across five permit types, 28 pseudonymous workers
@@ -207,8 +207,16 @@ Three of eight milestones are done, with 127 automated tests passing:
     for over three minutes, and gas records that arrived late.
   - Five other seeds give the same recall with no false alarms on normal work.
   - `make evaluate` prints the confusion matrix for each rule.
+- **A working API and a tamper-evident audit log.**
+  - The API lists flags, gives each one's evidence and clause text, records decisions
+    (a dismissal needs a written reason), and serves permits and the handover facts.
+  - Start, pause, reset and jump-ahead control the simulation, and flags stream live
+    to the browser.
+  - Every flag, decision, simulation control and config change is in the hash-chained
+    log. The tests show that every kind of tampering is caught.
+  - A restarted server resumes exactly where the shift was.
 - **One-command setup:** `make doctor`, `make setup`, `make seed`, `make evaluate`,
-  `make test` and `make dev`.
+  `make verify-audit`, `make test` and `make dev`.
 
 ## Roadmap
 
@@ -217,8 +225,8 @@ Three of eight milestones are done, with 127 automated tests passing:
 | M0 Scaffold | Repo, tooling, `make doctor` | Done |
 | M1 Data | Domain model, shift simulator, scenarios with ground truth, procedure | Done |
 | M2 Rules | 8 rules, simulated-time replay, per-rule precision, recall and confusion matrix | Done |
-| M3 API and audit | Endpoints, live stream, hash-chained audit log, `make verify-audit` | Next |
-| M4 Language model | Explanations and handover brief, validation, fallback, caching, logging | Planned |
+| M3 API and audit | Endpoints, live stream, hash-chained audit log, `make verify-audit` | Done |
+| M4 Language model | Explanations and handover brief, validation, fallback, caching, logging | Next |
 | M5 Interface | Flag queue, site plan, timeline, handover and audit screens, WCAG AA | Planned |
 | M6 Study mode | Conditions, sessions, questionnaires, export, pilot data, analysis | Planned |
 | M7 Polish | Plain-language README, demo script, network-guard test | Planned |

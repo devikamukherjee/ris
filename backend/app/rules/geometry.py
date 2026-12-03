@@ -12,9 +12,11 @@ Polygon = Sequence[Sequence[float]]
 
 
 def contains(poly: Polygon, x: float, y: float) -> bool:
-    """True if (x, y) is inside or on the boundary of ``poly`` (ray casting)."""
-    if distance_to_boundary(poly, x, y) < 1e-9:
-        return True
+    """True if (x, y) is inside or on the boundary of ``poly``."""
+    return _ray_cast(poly, x, y) or distance_to_boundary(poly, x, y) < 1e-9
+
+
+def _ray_cast(poly: Polygon, x: float, y: float) -> bool:
     inside = False
     n = len(poly)
     for i in range(n):
@@ -38,7 +40,7 @@ def distance_to_boundary(poly: Polygon, x: float, y: float) -> float:
 
 def distance_outside(poly: Polygon, x: float, y: float) -> float:
     """Metres from (x, y) to ``poly``; 0 if the point is inside or on the boundary."""
-    return 0.0 if contains(poly, x, y) else distance_to_boundary(poly, x, y)
+    return 0.0 if _ray_cast(poly, x, y) else distance_to_boundary(poly, x, y)
 
 
 def area(poly: Polygon) -> float:
