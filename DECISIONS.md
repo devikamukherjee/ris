@@ -109,3 +109,86 @@ constants match the clause text.
 **`httpx` is kept for now.** Starlette's test client warns that `httpx` is deprecated
 in favour of `httpx2`. Switching means installing a new package; that is left for a
 later change.
+
+## M2 — Rules
+
+**Rules return findings, not flags.** Each rule is a pure function
+`(SiteView at time t, settings) -> list[Finding]`. A `Finding` is a flag without an ID or
+status. The engine assigns IDs and folds repeats of an episode into the flag already
+raised. Rules can't set or change a status at all, so nothing in `app/rules/` can resolve
+a flag; that takes a human decision (M3).
+
+**Rules see only what the system could know at `t`.** `SiteState.at(t)` returns a view
+with detections up to `t` and gas tests whose record had arrived by `t`. Rules read the
+site only through it, so they can't look ahead. Ground truth isn't in `SiteData`, and a
+test fails if any file in `app/rules/` mentions ground truth, the scenarios, the scorer
+or the LLM. Scoring lives in `app/sim/scoring.py`.
+
+**Persistence is measured between readings, not against the clock.** "Outside for 60 s"
+means the first and last of an unbroken run of matching detections are at least 60 s
+apart. This makes results independent of how often the engine evaluates. A gap longer
+than `max_gap_s` (180 s) breaks a run, and a reading older than that no longer counts as
+"now".
+
+**Evaluation times** are every detection, every gas-record arrival and a 15 s tick.
+Conditions that depend only on time passing, such as a gas test going out of date, are
+seen within 15 s.
+
+**Episodes.** An episode is a rule plus a key, for example (permit, worker). It raises
+one flag. A new flag needs the condition to stay clear for `rearm_s` (600 s) first, so
+a flickering condition doesn't produce a stream of flags.
+
+**Choices per rule.**
+- **R-GAS-AGE** also covers confined spaces (PTW-4.3, 60 min) while anyone is inside.
+  There is no confined-space gas scenario, so the generated shift only exercises this in
+  unit tests.
+- **R-GAS-AGE** age counts from when the test was taken. The test only becomes visible
+  when its record arrives, and that is what lets the late-record decoy trip. With no
+  test on record, work is overdue from the permit's start.
+- **R-FIRE-WATCH** needs the fire watch from the first hot work seen until 60 min after
+  the last. Severity is critical during hot work and `post_work_severity` (warning)
+  during the post-work watch. Each phase cites its own clause: PTW-5.2 during, PTW-5.3
+  after. The rule only acts on a positive `absent` reading. A watch with no recent
+  detection is treated as unknown, not absent.
+- **R-EXPIRED** ignores crew who are now on another active permit, for example a
+  follow-on permit for the same job.
+- **R-CS-COUNT** counts entries and exits at the manway (within 1 m of the work area,
+  inside the permit's validity window). Its persistence is 0 because PTW-6.1 allows no
+  excess at all.
+- **R-ACTIVITY-MISMATCH** applies to every permit type except hot work.
+
+**Polygon geometry.** Point-in-polygon and distance work for any simple polygon.
+Overlap area needs convex polygons (Sutherland-Hodgman clipping). Every polygon on this
+site is a rectangle, so that is enough without adding shapely.
+
+**Which decoys trip at the default thresholds (seed 42).** The thresholds were chosen
+after measuring the decoys. The aim was an engine that is right about real violations
+and wrong about some decoys, because the study needs some wrong flags.
+
+| Decoy | Measured | Threshold | Trips |
+|---|---|---|---|
+| Tracker jitter | 0.5 m outside for 2 s | outside ≥ 60 s | 0 of 4 |
+| Fire watch occluded | absent 47, 78 and 83 s, confidence 0.36–0.59 | absent ≥ 60 s, confidence ≥ 0.3 | 2 of 3 |
+| Wire brush read as grinding | 2.3, 3.4 and 4.9 min of grinding readings, confidence 0.44–0.57 | ≥ 180 s, confidence ≥ 0.3 | 2 of 3 |
+| Gas re-test recorded late | out of date on record for 101–106 s | overdue ≥ 60 s | 3 of 3 |
+
+Result on seed 42: 39 flags. All 32 true violations are flagged, 7 decoys are flagged,
+and no flag fires on normal work (precision 0.82, recall 1.00). Seeds 1, 7, 13, 99 and
+2024 give the same recall and no false alarms on normal work, with 4 to 8 decoys
+flagged, so the thresholds aren't fitted to one seed. `make evaluate` prints the
+per-rule confusion matrices. The integration test fixes the per-rule decoy counts, so a
+threshold change that alters the study's flag set fails the test until this table is
+updated too.
+
+**Raising `min_confidence` is the obvious fix, and it is deliberately not the default.**
+At 0.6, no occlusion or misread decoy would trip. A real detector's confidence isn't
+that well calibrated. The study exists to test whether people use confidence and
+evidence to catch these cases themselves.
+
+**Matching flags to scenarios** (`app/sim/scoring.py`) requires the same rule, a shared
+permit, and a flag raised between 1 min before the scenario starts and 10 min after it
+ends.
+
+**Replay speed** is `PG_SIM_SPEED` (simulated seconds per real second, default 60). At
+60× the 12-hour shift plays in about 12 minutes. `Replay.run` waits in simulated time
+and can be paused, resumed and reset. M3 wires it to `/sim/*`.

@@ -1,0 +1,56 @@
+# Thresholds for the deterministic rule engine (backend/app/rules/).
+#
+# Durations are in seconds unless the name says otherwise. Every rule must list exactly
+# the thresholds it declares; the app refuses to start otherwise.
+#
+# These defaults are deliberately not perfect. Some decoys (situations that look like a
+# violation but aren't) still trip them, so the system is sometimes wrong and the study
+# can measure whether people notice. See DECISIONS.md (M2) for which decoys trip and why.
+
+engine:
+  tick_s: 15       # evaluate at least this often, as well as at every detection
+  max_gap_s: 180   # a detection older than this no longer describes "now"
+  rearm_s: 600     # a condition must stay clear this long before the same episode can flag again
+
+rules:
+  R-AREA:
+    severity: warning
+    tolerance_m: 0.25      # tracker position error allowed outside the work polygon
+    persistence_s: 60      # outside for at least this long; filters tracker jitter
+
+  R-GAS-AGE:
+    severity: critical
+    grace_s: 60            # overdue for at least this long before flagging
+    hot_work_lookback_s: 300   # hot work counts as in progress if seen this recently
+
+  R-FIRE-WATCH:
+    severity: critical
+    post_work_severity: warning   # used during the post-work watch, after hot work stops
+    persistence_s: 60      # detected absent for at least this long
+    min_confidence: 0.3    # absence readings below this confidence are ignored
+    hot_work_lookback_s: 300
+
+  R-EXPIRED:
+    severity: warning
+    grace_s: 120           # time allowed after valid_to to finish making the site safe
+    lookback_min: 120      # stop checking a permit this long after it expired
+    tolerance_m: 1.0       # how far outside the work area still counts as this job
+
+  R-SIMOPS:
+    severity: critical
+    persistence_s: 60      # crane seen lifting for at least this long
+    min_overlap_m2: 1.0    # smallest footprint overlap that counts
+
+  R-CS-COUNT:
+    severity: critical
+    persistence_s: 0       # PTW-6.1 allows no excess, even briefly
+
+  R-CS-ATTENDANT:
+    severity: critical
+    persistence_s: 60
+    min_confidence: 0.3
+
+  R-ACTIVITY-MISMATCH:
+    severity: critical
+    persistence_s: 180     # hot-work readings for at least this long
+    min_confidence: 0.3

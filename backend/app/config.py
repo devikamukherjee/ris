@@ -26,11 +26,13 @@ class Settings:
     ollama_host: base URL of the Ollama server, the only host the app may call.
     ollama_model: Ollama model name, optionally with a ``:tag``.
     db_path: SQLite database file.
+    sim_speed: replay speed, simulated seconds per real second (60 = one shift hour per minute).
     """
 
     ollama_host: str = DEFAULT_OLLAMA_HOST
     ollama_model: str = DEFAULT_OLLAMA_MODEL
     db_path: Path = REPO_ROOT / "data" / "permit_guardian.db"
+    sim_speed: float = 60.0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -43,6 +45,7 @@ class Settings:
             ollama_host=env.get("OLLAMA_HOST") or DEFAULT_OLLAMA_HOST,
             ollama_model=env.get("OLLAMA_MODEL") or DEFAULT_OLLAMA_MODEL,
             db_path=db_path,
+            sim_speed=float(env.get("PG_SIM_SPEED") or cls.sim_speed),
         )
 
 

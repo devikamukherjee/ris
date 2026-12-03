@@ -7,8 +7,8 @@ Every flag, explanation and decision goes into a hash-chained audit log.
 
 The only network calls the app makes go to a local Ollama server.
 
-> **Status: 2 of 8 milestones done** (M0 scaffold and M1 data). The rule engine
-> comes next. For the problem, the architecture and the roadmap, read
+> **Status: 3 of 8 milestones done** (M0 scaffold, M1 data, M2 rule engine). The API
+> and audit log come next. For the problem, the architecture and the roadmap, read
 > [docs/overview.md](docs/overview.md). The full build plan is in
 > [docs/spec.md](docs/spec.md).
 
@@ -19,6 +19,8 @@ Prerequisites: Python 3.11+, Node 20.19+, [Ollama](https://ollama.com) running l
 ```bash
 make doctor     # checks Python, Node, Ollama and the configured model
 make setup      # creates .venv, installs dependencies, creates .env
+make seed       # generate the seeded shift
+make evaluate   # replay it through the rules: precision, recall, confusion matrices
 make test
 make dev        # API on http://127.0.0.1:8000
 ```

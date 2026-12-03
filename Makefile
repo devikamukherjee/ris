@@ -10,7 +10,7 @@ VENV := $(CURDIR)/.venv
 PY := $(VENV)/bin/python
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor setup seed dev test study-export verify-audit precompute clean
+.PHONY: help doctor setup seed evaluate dev test study-export verify-audit precompute clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-14s %s\n", $$1, $$2}'
@@ -46,6 +46,9 @@ test: ## Run the backend test suite
 SEED ?= 42
 seed: ## Generate the seeded shift into SQLite + data/fixtures (SEED=42; FORCE=1 to replace a used DB)
 	@cd backend && $(PY) -m app.sim.seed --seed $(SEED) $(if $(FORCE),--force)
+
+evaluate: ## Replay the seeded shift through the rules and print precision, recall and confusion matrices
+	@cd backend && $(PY) -m app.sim.scoring
 
 # Targets below are filled in by later milestones; until then they fail loudly.
 

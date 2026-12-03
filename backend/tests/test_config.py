@@ -58,3 +58,8 @@ def test_dotenv_missing_file_is_noop(tmp_path: Path):
 )
 def test_is_loopback(url, expected):
     assert is_loopback(url) is expected
+
+
+def test_sim_speed_default_and_override():
+    assert Settings.from_env({}).sim_speed == 60.0
+    assert Settings.from_env({"PG_SIM_SPEED": "120"}).sim_speed == 120.0
